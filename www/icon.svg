@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" fill="#EFE3D2"/>
+  <rect x="64" y="64" width="384" height="384" rx="8" fill="#3B1810"/>
+  <rect x="52" y="52" width="384" height="384" rx="8" fill="#EFE3D2" stroke="#3B1810" stroke-width="14"/>
+  <!-- 3x3 floor plan cells -->
+  <rect x="64" y="64" width="120" height="120" fill="#E7CA4A"/>
+  <rect x="184" y="64" width="120" height="120" fill="#F2E7D8"/>
+  <rect x="304" y="64" width="120" height="120" fill="#E9D6C1"/>
+  <rect x="64" y="184" width="120" height="120" fill="#F2E7D8"/>
+  <rect x="184" y="184" width="120" height="120" fill="#E9D6C1"/>
+  <rect x="304" y="184" width="120" height="120" fill="#9E2118"/>
+  <rect x="64" y="304" width="120" height="120" fill="#E9D6C1"/>
+  <rect x="184" y="304" width="120" height="120" fill="#F2E7D8"/>
+  <rect x="304" y="304" width="120" height="120" fill="#E9D6C1"/>
+  <!-- Grid hairlines -->
+  <line x1="184" y1="64" x2="184" y2="424" stroke="#3B1810" stroke-width="4"/>
+  <line x1="304" y1="64" x2="304" y2="424" stroke="#3B1810" stroke-width="4"/>
+  <line x1="64" y1="184" x2="424" y2="184" stroke="#3B1810" stroke-width="4"/>
+  <line x1="64" y1="304" x2="424" y2="304" stroke="#3B1810" stroke-width="4"/>
+  <!-- Thick interior room walls -->
+  <polyline points="64,304 184,304 184,184 304,184 304,64" fill="none" stroke="#3B1810" stroke-width="12" stroke-linecap="square" stroke-linejoin="miter"/>
+  <line x1="304" y1="184" x2="304" y2="424" stroke="#3B1810" stroke-width="12"/>
+  <!-- Suspect pin in mustard corner -->
+  <circle cx="124" cy="124" r="30" fill="#3B1810"/>
+  <text x="124" y="138" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="40" fill="#EFE3D2">A</text>
+  <!-- Victim X mark in crimson cell -->
+  <line x1="334" y1="214" x2="394" y2="274" stroke="#F4EBE0" stroke-width="14" stroke-linecap="square"/>
+  <line x1="394" y1="214" x2="334" y2="274" stroke="#F4EBE0" stroke-width="14" stroke-linecap="square"/>
+</svg>

@@ -1,0 +1,19 @@
+{
+  "name": "Planta do Crime",
+  "short_name": "Planta",
+  "description": "Jogo mobile de enigmas logicos em planta baixa",
+  "lang": "pt-BR",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#EFE3D2",
+  "theme_color": "#EFE3D2",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

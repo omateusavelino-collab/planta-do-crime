@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#EFE3D2">
+  <meta name="description" content="Jogo mobile de dedução lógica em planta baixa. Posicione cada suspeito pelas pistas e descubra quem dividiu o ambiente com a vítima.">
+  <title>Planta do Crime</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Pular para o conteúdo</a>
+
+  <header class="topbar">
+    <div class="topbar__inner">
+      <button class="wordmark" type="button" id="btn-go-cover" aria-label="Planta do Crime, voltar para a capa">Planta do Crime</button>
+      <nav class="topbar__nav" aria-label="Menu principal">
+        <button class="btn btn--nav" type="button" id="btn-open-cases">Casos</button>
+        <button class="btn btn--nav" type="button" id="btn-open-rules">Regras</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="cover-screen" id="cover-screen" aria-labelledby="cover-title">
+      <div class="cover-grid">
+        <div class="cover-copy">
+          <h1 id="cover-title">Planta do Crime.</h1>
+          <p class="cover-lead">Mistérios de dedução lógica em planta baixa. Posicione cada suspeito pelas pistas, cruze linhas e colunas e descubra quem ficou a sós com a vítima.</p>
+
+          <dl class="cover-stats" aria-label="Seu progresso">
+            <div>
+              <dt>Campanha</dt>
+              <dd class="num" id="cover-solved">0/12</dd>
+            </div>
+            <div>
+              <dt>Sequência diária</dt>
+              <dd class="num" id="cover-streak">0 dias</dd>
+            </div>
+            <div>
+              <dt>Tamanhos</dt>
+              <dd class="num">6x6 a 8x8</dd>
+            </div>
+          </dl>
+
+          <div class="cover-actions">
+            <button class="btn btn--primary btn--cta" type="button" id="btn-cover-play">Começar a investigar</button>
+            <div class="cover-secondary">
+              <button class="btn" type="button" id="btn-cover-cases">Campanha (12)</button>
+              <button class="btn" type="button" id="btn-cover-daily">Caso do Dia</button>
+              <button class="btn" type="button" id="btn-cover-gen">Gerar caso</button>
+              <button class="btn" type="button" id="btn-cover-rules">Como jogar</button>
+            </div>
+          </div>
+        </div>
+
+        <figure class="cover-art">
+          <img src="./icon.svg" width="320" height="320" alt="Exemplo da grade de planta baixa do jogo Planta do Crime">
+        </figure>
+      </div>
+    </section>
+
+    <div class="app-shell" id="game-screen" hidden>
+      <section class="case-head" aria-labelledby="case-title">
+        <div class="case-head__copy">
+          <h1 id="case-title">01. O Café da Manhã.</h1>
+          <p class="case-head__sub" id="case-subtitle">Um espresso frio e uma cadeira virada. Aprenda as regras básicas da planta.</p>
+        </div>
+        <div class="case-head__stats" aria-label="Progresso do caso">
+          <div class="stat">
+            <span class="stat__value num" id="stat-progress">0/6</span>
+            <span class="stat__label">Alocados</span>
+          </div>
+          <div class="stat">
+            <span class="stat__value num" id="stat-timer">00:00</span>
+            <span class="stat__label">Tempo</span>
+          </div>
+          <div class="stat">
+            <span class="stat__value" id="stat-difficulty">Iniciante</span>
+            <span class="stat__label">Nível</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="play-grid">
+        <section class="board-col" aria-label="Planta baixa do caso">
+          <div class="board-frame">
+            <div class="board-grid" id="board-grid" role="grid" aria-label="Grade da planta baixa"></div>
+          </div>
+
+          <div class="active-clue-bar" id="active-clue-bar" aria-live="polite">
+            <button class="btn btn--step" type="button" id="btn-prev-char" aria-label="Suspeito anterior">&lt;</button>
+            <div class="active-clue-bar__body">
+              <span class="active-clue-bar__name" id="active-clue-name">A. Ana</span>
+              <span class="active-clue-bar__text" id="active-clue-text">Estava em uma poltrona.</span>
+            </div>
+            <button class="btn btn--step" type="button" id="btn-next-char" aria-label="Próximo suspeito">&gt;</button>
+          </div>
+
+          <p class="status-line" id="status-line" role="status" aria-live="polite"></p>
+
+          <div class="mode-row" role="group" aria-label="Modo de toque">
+            <button class="btn btn--seg is-active" type="button" data-mode="place" aria-pressed="true" id="mode-place">Posicionar</button>
+            <button class="btn btn--seg" type="button" data-mode="cross" aria-pressed="false" id="mode-cross">Riscar</button>
+            <button class="btn btn--seg" type="button" data-mode="note" aria-pressed="false" id="mode-note">Nota</button>
+          </div>
+
+          <div class="tool-row">
+            <label class="autox-toggle" for="toggle-autox">
+              <input type="checkbox" id="toggle-autox" checked>
+              <span>Auto-X</span>
+            </label>
+            <div class="tool-actions">
+              <button class="btn btn--tool" type="button" id="btn-undo" disabled>Desfazer</button>
+              <button class="btn btn--tool" type="button" id="btn-hint">Dica</button>
+              <button class="btn btn--tool" type="button" id="btn-reset">Limpar</button>
+            </div>
+          </div>
+
+          <button class="btn btn--primary btn--cta" type="button" id="btn-accuse">Acusar assassino</button>
+        </section>
+
+        <section class="dossier-col" aria-labelledby="dossier-heading">
+          <div class="dossier-head">
+            <h2 id="dossier-heading">Suspeitos e pistas.</h2>
+            <span class="dossier-head__hint" id="active-char-label">Ativo: Ana</span>
+          </div>
+          <div class="suspect-list" id="suspect-list" role="listbox" aria-label="Lista de suspeitos e pistas"></div>
+          <div class="concept-band" id="concept-band" hidden>
+            <div class="concept-band__icon" id="concept-icon" aria-hidden="true"></div>
+            <div class="concept-band__text">
+              <strong id="concept-title"></strong>
+              <span id="concept-body"></span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="cases-dialog" class="modal" aria-labelledby="cases-dialog-title">
+    <div class="modal__head">
+      <h2 id="cases-dialog-title">Casos e desafios.</h2>
+      <button class="btn btn--tool" type="button" data-close-dialog aria-label="Fechar janela de casos">Fechar</button>
+    </div>
+    <div class="dialog-tabs" role="tablist" aria-label="Tipos de caso">
+      <button class="dialog-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="panel-campaign" id="tab-campaign">Campanha (12)</button>
+      <button class="dialog-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-daily" id="tab-daily" tabindex="-1">Diário</button>
+      <button class="dialog-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-generator" id="tab-generator" tabindex="-1">Gerador</button>
+    </div>
+
+    <div class="dialog-panel" role="tabpanel" id="panel-campaign" aria-labelledby="tab-campaign">
+      <ul class="case-list" id="case-list"></ul>
+    </div>
+
+    <div class="dialog-panel" role="tabpanel" id="panel-daily" aria-labelledby="tab-daily" hidden>
+      <p class="dialog-copy">Um enigma inédito gerado pela data de hoje, igual para todo jogador.</p>
+      <dl class="daily-meta">
+        <div>
+          <dt>Sequência atual</dt>
+          <dd class="num" id="daily-streak">0 dias</dd>
+        </div>
+        <div>
+          <dt>Status de hoje</dt>
+          <dd id="daily-status">Pendente</dd>
+        </div>
+      </dl>
+      <button class="btn btn--primary btn--cta" type="button" id="btn-play-daily">Abrir caso do dia</button>
+    </div>
+
+    <div class="dialog-panel" role="tabpanel" id="panel-generator" aria-labelledby="tab-generator" hidden>
+      <p class="dialog-copy">Gere um mistério inédito com solução única verificada por algoritmo.</p>
+      <fieldset class="gen-sizes">
+        <legend>Tamanho da planta</legend>
+        <label class="gen-choice"><input type="radio" name="gen-size" value="6" checked> 6 por 6 (médio)</label>
+        <label class="gen-choice"><input type="radio" name="gen-size" value="7"> 7 por 7 (avançado)</label>
+        <label class="gen-choice"><input type="radio" name="gen-size" value="8"> 8 por 8 (especialista)</label>
+      </fieldset>
+      <button class="btn btn--primary btn--cta" type="button" id="btn-generate-case">Gerar novo caso</button>
+    </div>
+  </dialog>
+
+  <dialog id="rules-dialog" class="modal" aria-labelledby="rules-dialog-title">
+    <div class="modal__head">
+      <h2 id="rules-dialog-title">Como jogar.</h2>
+      <button class="btn btn--tool" type="button" data-close-dialog aria-label="Fechar regras">Fechar</button>
+    </div>
+    <div class="rules-body">
+      <ol class="rules-list">
+        <li>Cada linha e cada coluna aceitam exatamente 1 pessoa. Paredes não interrompem linhas nem colunas.</li>
+        <li>Todas as pistas são literalmente verdadeiras. Todo caso tem apenas 1 solução única.</li>
+        <li>Pessoas podem ocupar piso livre, poltronas, camas, sofás e tapetes. Plantas, mesas, estantes, TVs e aparelhos de som bloqueiam a casa.</li>
+        <li>Junto de significa adjacência ortogonal (cima, baixo, esquerda ou direita) no mesmo cômodo. Diagonal só conta quando a pista diz diagonal.</li>
+        <li>A vítima sempre termina sozinha em um cômodo com exatamente 1 outro suspeito: esse é o(a) assassino(a).</li>
+      </ol>
+      <h3>Legenda da planta</h3>
+      <ul class="legend-grid" id="legend-grid"></ul>
+    </div>
+  </dialog>
+
+  <dialog id="accuse-dialog" class="modal" aria-labelledby="accuse-dialog-title">
+    <div class="modal__head">
+      <h2 id="accuse-dialog-title">Quem é o assassino.</h2>
+      <button class="btn btn--tool" type="button" data-close-dialog aria-label="Fechar acusação">Fechar</button>
+    </div>
+    <div id="accuse-body">
+      <p class="dialog-copy" id="accuse-intro">Escolha o suspeito que dividiu o ambiente com a vítima.</p>
+      <div class="accuse-list" id="accuse-list"></div>
+      <p class="accuse-feedback" id="accuse-feedback" role="status" aria-live="polite"></p>
+      <div class="accuse-actions" id="accuse-actions" hidden>
+        <button class="btn btn--primary btn--cta" type="button" id="btn-next-case">Próximo caso</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

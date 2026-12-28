@@ -1,0 +1,11 @@
+{
+  "appId": "com.plantadocrime.app",
+  "appName": "Planta do Crime",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#EFE3D2"
+  }
+}

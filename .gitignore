@@ -1,0 +1,6 @@
+node_modules/
+android/
+dist/
+.hallmark/
+.DS_Store
+*.log
