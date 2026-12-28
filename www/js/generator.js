@@ -368,10 +368,11 @@ export function generatePuzzle({ size = 6, seed = Date.now(), label = null, id =
     });
 
     // Place furniture: occupiable on some occupied + empty, blocked ONLY on empty
+    // On Especialista (size >= 8), add extra duplicate furniture so single-object clues are not free giveaways
     const objects = [];
     const usedObjCells = new Set();
-    const numOcc = Math.max(2, Math.floor(size * 0.65));
-    const numBlk = Math.max(4, Math.floor(size * 1.1));
+    const numOcc = size >= 8 ? 5 : Math.max(2, Math.floor(size * 0.65));
+    const numBlk = size >= 8 ? 9 : Math.max(4, Math.floor(size * 1.1));
 
     const occTargets = shuffle(positions, rng).slice(0, Math.min(numOcc, positions.length));
     for (const p of occTargets) {
@@ -393,13 +394,14 @@ export function generatePuzzle({ size = 6, seed = Date.now(), label = null, id =
       }
     }
 
-    // Place a couple extra occupiable decoys on empty cells
+    // Place extra occupiable decoys on empty cells (more on Especialista)
+    const decoyTarget = size >= 8 ? 5 : 2;
     const decoyCells = shuffle(emptyCells, rng);
     let added = 0;
     for (const p of decoyCells) {
       const key = `${p.r},${p.c}`;
       if (usedObjCells.has(key)) continue;
-      if (added < 2) {
+      if (added < decoyTarget) {
         usedObjCells.add(key);
         objects.push({
           r: p.r,
@@ -407,7 +409,7 @@ export function generatePuzzle({ size = 6, seed = Date.now(), label = null, id =
           type: OCCUPIABLE_OBJS[Math.floor(rng() * OCCUPIABLE_OBJS.length)],
         });
         added++;
-      } else if (objects.length < numOcc + numBlk + 2) {
+      } else if (objects.length < numOcc + numBlk + decoyTarget) {
         usedObjCells.add(key);
         objects.push({
           r: p.r,
@@ -419,7 +421,7 @@ export function generatePuzzle({ size = 6, seed = Date.now(), label = null, id =
       }
     }
 
-    // Place 3 to 4 outer windows
+    // Place 3 to 6 outer windows (more windows on Especialista so window clues stay ambiguous)
     const borderCells = [];
     for (let i = 0; i < size; i++) {
       borderCells.push({ r: 0, c: i, side: "top" });
@@ -429,12 +431,13 @@ export function generatePuzzle({ size = 6, seed = Date.now(), label = null, id =
     }
     const windows = [];
     const seenWin = new Set();
+    const winTarget = size >= 8 ? 6 : 3;
     for (const wc of shuffle(borderCells, rng)) {
       const key = `${wc.r},${wc.c}`;
       if (seenWin.has(key)) continue;
       seenWin.add(key);
       windows.push(wc);
-      if (windows.length >= (size >= 8 ? 4 : 3)) break;
+      if (windows.length >= winTarget) break;
     }
 
     const puzzle = {
@@ -452,15 +455,19 @@ export function generatePuzzle({ size = 6, seed = Date.now(), label = null, id =
       generated: true,
     };
 
-    // Assign initial strong clue to every non-victim
+    // Assign initial clue to every non-victim (on Especialista, prefer relational/ambiguous clues over easy giveaways)
     const candidatePools = new Map();
     for (const ch of characters) {
       if (ch.isVictim) continue;
       const pool = makeCandidateClues(puzzle, ch, allPositions[ch.id], allPositions, characters);
+      const filtered = size >= 8
+        ? pool.filter((c) => c.constraints.every((con) => con.type !== "inRow" && con.type !== "inCol"))
+        : pool;
+      const activePool = filtered.length > 0 ? filtered : pool;
       const natural = shuffle(
-        pool.filter((c) => c.score >= 3),
+        activePool.filter((c) => c.score >= 3),
         rng
-      ).sort((a, b) => b.score - a.score);
+      ).sort((a, b) => (size >= 8 ? a.score - b.score : b.score - a.score));
       const fallback = shuffle(
         pool.filter((c) => c.score < 3),
         rng
@@ -468,8 +475,7 @@ export function generatePuzzle({ size = 6, seed = Date.now(), label = null, id =
       const combined = [...natural, ...fallback];
       candidatePools.set(ch.id, combined);
 
-      // Start with a natural unary clue if available
-      const start = combined.find((c) => c.score >= 4) || combined[0];
+      const start = combined[0];
       ch.constraints = start.constraints;
       ch.clue = start.clue;
       ch._used = new Set([start.clue]);

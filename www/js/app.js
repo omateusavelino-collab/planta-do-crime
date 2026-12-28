@@ -9,7 +9,6 @@ import {
   isOccupiable,
   solvePuzzle,
   checkPlayerProgress,
-  getSmartHint,
 } from "./engine.js";
 import { objectIcon, conceptDiagram } from "./icons.js";
 import { loadStore, saveStore, saveGeneratedPuzzle, markCaseSolved } from "./storage.js";
@@ -18,16 +17,11 @@ const store = loadStore();
 
 let currentView = "cover"; // "cover" | "game"
 let currentPuzzle = null;
-let currentSolution = null;
 let currentKillerId = null;
 
 let placements = {}; // charId -> { r, c }
-let crosses = new Set(); // "r,c"
-let notes = new Map(); // "r,c" -> Set(charId)
-let history = [];
+let manualCrosses = new Set(); // "r,c"
 let activeCharId = null;
-let mode = "place"; // "place" | "cross" | "note"
-let hintCellKeys = new Set();
 let hintsUsed = 0;
 let elapsedSec = 0;
 let timerId = null;
@@ -52,12 +46,10 @@ const el = {
   activeClueName: document.getElementById("active-clue-name"),
   activeClueText: document.getElementById("active-clue-text"),
   status: document.getElementById("status-line"),
+  dossierCol: document.getElementById("dossier-col"),
+  toggleDossier: document.getElementById("btn-toggle-dossier"),
   suspects: document.getElementById("suspect-list"),
   activeLabel: document.getElementById("active-char-label"),
-  autoX: document.getElementById("toggle-autox"),
-  undo: document.getElementById("btn-undo"),
-  hint: document.getElementById("btn-hint"),
-  reset: document.getElementById("btn-reset"),
   accuse: document.getElementById("btn-accuse"),
   casesDialog: document.getElementById("cases-dialog"),
   rulesDialog: document.getElementById("rules-dialog"),
@@ -122,31 +114,36 @@ function showGame() {
   window.scrollTo({ top: 0 });
 }
 
-function snapshot() {
-  const notesObj = {};
-  for (const [k, s] of notes.entries()) {
-    notesObj[k] = [...s];
-  }
-  return {
-    placements: JSON.parse(JSON.stringify(placements)),
-    crosses: [...crosses],
-    notes: notesObj,
-  };
-}
+function computeAutoCrosses() {
+  const auto = new Set();
+  const n = currentPuzzle.size;
+  const occupied = new Set(
+    Object.values(placements)
+      .filter(Boolean)
+      .map((p) => `${p.r},${p.c}`)
+  );
 
-function restoreSnapshot(snap) {
-  placements = snap.placements || {};
-  crosses = new Set(snap.crosses || []);
-  notes = new Map();
-  for (const [k, arr] of Object.entries(snap.notes || {})) {
-    notes.set(k, new Set(arr));
+  for (const pos of Object.values(placements)) {
+    if (!pos) continue;
+    for (let i = 0; i < n; i++) {
+      const kRow = `${pos.r},${i}`;
+      if (!occupied.has(kRow) && isOccupiable(currentPuzzle, pos.r, i)) {
+        auto.add(kRow);
+      }
+      const kCol = `${i},${pos.c}`;
+      if (!occupied.has(kCol) && isOccupiable(currentPuzzle, i, pos.c)) {
+        auto.add(kCol);
+      }
+    }
   }
+  return auto;
 }
 
 function persistBoard() {
   if (!currentPuzzle) return;
   store.boards[currentPuzzle.id] = {
-    ...snapshot(),
+    placements: JSON.parse(JSON.stringify(placements)),
+    crosses: [...manualCrosses],
     elapsedSec,
     hintsUsed,
   };
@@ -166,13 +163,12 @@ function startTimer() {
 }
 
 function getRoomLabelAnchors(puzzle) {
-  const anchors = new Map(); // roomId -> { key, span }
+  const anchors = new Map();
   for (const rm of puzzle.rooms) {
     let bestRow = -1;
     let bestCol = -1;
     let bestSpan = 0;
 
-    // Find top-most row of this room with longest horizontal span
     for (let r = 0; r < puzzle.size; r++) {
       let c = 0;
       while (c < puzzle.size) {
@@ -206,24 +202,21 @@ function loadPuzzle(puzzle, { openView = true } = {}) {
   }
 
   const solved = solvePuzzle(puzzle, { maxSolutions: 2 });
-  currentSolution = solved.solutions[0] || {};
   currentKillerId = solved.killerId;
 
   const saved = store.boards[puzzle.id];
   if (saved) {
-    restoreSnapshot(saved);
+    placements = saved.placements || {};
+    manualCrosses = new Set(saved.crosses || []);
     elapsedSec = saved.elapsedSec || 0;
     hintsUsed = saved.hintsUsed || 0;
   } else {
     placements = {};
-    crosses = new Set();
-    notes = new Map();
+    manualCrosses = new Set();
     elapsedSec = 0;
     hintsUsed = 0;
   }
 
-  history = [];
-  hintCellKeys = new Set();
   solvedThisSession = Boolean(store.solved[puzzle.id]);
   activeCharId =
     puzzle.characters.find((c) => !placements[c.id] && !c.isVictim)?.id ||
@@ -246,7 +239,7 @@ function loadPuzzle(puzzle, { openView = true } = {}) {
   const activeChar = puzzle.characters.find((c) => c.id === activeCharId);
   setStatus(
     solvedThisSession
-      ? "Caso já resolvido. Você pode revisar ou limpar para jogar de novo."
+      ? "Caso já resolvido. Toque em uma pessoa para remover ou revise a planta."
       : activeChar
         ? `Toque em uma casa livre para posicionar ${activeChar.name}.`
         : "Selecione um suspeito e toque em uma casa livre."
@@ -258,30 +251,27 @@ function loadPuzzle(puzzle, { openView = true } = {}) {
   if (openView) showGame();
 }
 
-function pushHistory() {
-  history.push(snapshot());
-  if (history.length > 60) history.shift();
-}
+function toggleManualCross(r, c) {
+  const key = `${r},${c}`;
+  if (!isOccupiable(currentPuzzle, r, c)) return;
+  const occupantId = Object.keys(placements).find(
+    (id) => placements[id] && placements[id].r === r && placements[id].c === c
+  );
+  if (occupantId) return;
 
-function applyAutoCrosses(r, c) {
-  const n = currentPuzzle.size;
-  for (let i = 0; i < n; i++) {
-    if (i !== c) {
-      const k = `${r},${i}`;
-      const occupiedByOther = Object.values(placements).some((p) => p && p.r === r && p.c === i);
-      if (!occupiedByOther && isOccupiable(currentPuzzle, r, i)) crosses.add(k);
-    }
-    if (i !== r) {
-      const k = `${i},${c}`;
-      const occupiedByOther = Object.values(placements).some((p) => p && p.r === i && p.c === c);
-      if (!occupiedByOther && isOccupiable(currentPuzzle, i, c)) crosses.add(k);
-    }
+  if (manualCrosses.has(key)) {
+    manualCrosses.delete(key);
+    setStatus("Marcação X removida.");
+  } else {
+    manualCrosses.add(key);
+    setStatus("Casa marcada com X.");
   }
+  renderAll();
+  persistBoard();
 }
 
 function onCellClick(r, c) {
   const key = `${r},${c}`;
-  hintCellKeys.clear();
 
   if (!isOccupiable(currentPuzzle, r, c)) {
     const obj = getObjectAt(currentPuzzle, r, c);
@@ -290,72 +280,40 @@ function onCellClick(r, c) {
     return;
   }
 
-  if (mode === "cross") {
-    pushHistory();
-    const occupantId = Object.keys(placements).find(
-      (id) => placements[id] && placements[id].r === r && placements[id].c === c
-    );
-    if (occupantId) {
-      delete placements[occupantId];
-    }
-    if (crosses.has(key)) crosses.delete(key);
-    else crosses.add(key);
-    setStatus("");
+  // If cell already has a placed person, clicking it removes them and resets their auto-X!
+  const occupantId = Object.keys(placements).find(
+    (id) => placements[id] && placements[id].r === r && placements[id].c === c
+  );
+
+  if (occupantId) {
+    const removed = currentPuzzle.characters.find((x) => x.id === occupantId);
+    delete placements[occupantId];
+    activeCharId = occupantId;
+    setStatus(`${removed?.name || "Personagem"} removido(a) do mapa.`);
     renderAll();
     persistBoard();
     return;
   }
 
   if (!activeCharId) {
-    setStatus("Selecione um personagem na lista de pistas primeiro.", "error");
+    setStatus("Escolha um suspeito nas setas abaixo antes de posicionar.", "error");
     return;
   }
 
   const ch = currentPuzzle.characters.find((x) => x.id === activeCharId);
+  placements[ch.id] = { r, c };
+  manualCrosses.delete(key);
 
-  if (mode === "note") {
-    pushHistory();
-    if (!notes.has(key)) notes.set(key, new Set());
-    const cellNotes = notes.get(key);
-    if (cellNotes.has(ch.id)) cellNotes.delete(ch.id);
-    else cellNotes.add(ch.id);
-    if (cellNotes.size === 0) notes.delete(key);
-    setStatus(`Nota atualizada para ${ch.name}.`);
-    renderAll();
-    persistBoard();
-    return;
-  }
+  const nextUnplaced = currentPuzzle.characters.find((x) => !placements[x.id]);
+  if (nextUnplaced) activeCharId = nextUnplaced.id;
 
-  // mode === "place"
-  pushHistory();
-  const prev = placements[ch.id];
-  const occupantId = Object.keys(placements).find(
-    (id) => placements[id] && placements[id].r === r && placements[id].c === c
-  );
-
-  if (prev && prev.r === r && prev.c === c) {
-    delete placements[ch.id];
-    setStatus(`${ch.name} removido(a) da planta.`);
+  const { conflicts } = checkPlayerProgress(currentPuzzle, placements);
+  if (conflicts.length > 0) {
+    setStatus(conflicts[0].message, "error");
+  } else if (Object.keys(placements).length === currentPuzzle.characters.length) {
+    setStatus("Todos posicionados. Toque em Acusar assassino.", "ok");
   } else {
-    if (occupantId && occupantId !== ch.id) {
-      delete placements[occupantId];
-    }
-    placements[ch.id] = { r, c };
-    crosses.delete(key);
-    notes.delete(key);
-    if (store.autoX) applyAutoCrosses(r, c);
-
-    const nextUnplaced = currentPuzzle.characters.find((x) => !placements[x.id]);
-    if (nextUnplaced) activeCharId = nextUnplaced.id;
-
-    const { conflicts } = checkPlayerProgress(currentPuzzle, placements);
-    if (conflicts.length > 0) {
-      setStatus(conflicts[0].message, "error");
-    } else if (Object.keys(placements).length === currentPuzzle.characters.length) {
-      setStatus("Todos posicionados. Toque em Acusar assassino.", "ok");
-    } else {
-      setStatus(`${ch.name} posicionado(a).`);
-    }
+    setStatus(`${ch.name} posicionado(a).`);
   }
 
   renderAll();
@@ -368,6 +326,7 @@ function renderBoard() {
   el.grid.style.gridTemplateRows = `repeat(${n}, minmax(0, 1fr))`;
 
   const roomAnchors = getRoomLabelAnchors(currentPuzzle);
+  const autoCrosses = computeAutoCrosses();
   const { conflictCells } = checkPlayerProgress(currentPuzzle, placements);
   const occupantByCell = new Map();
   for (const ch of currentPuzzle.characters) {
@@ -386,6 +345,7 @@ function renderBoard() {
       const obj = getObjectAt(currentPuzzle, r, c);
       const occ = occupantByCell.get(key);
       const blocked = !isOccupiable(currentPuzzle, r, c);
+      const hasX = autoCrosses.has(key) || manualCrosses.has(key);
 
       const btn = document.createElement("button");
       btn.type = "button";
@@ -403,12 +363,11 @@ function renderBoard() {
       if (wins.left) btn.classList.add("win-l");
       if (blocked) btn.classList.add("is-blocked");
       if (conflictCells.has(key)) btn.classList.add("is-conflict");
-      if (hintCellKeys.has(key)) btn.classList.add("is-hint-target");
 
       const parts = [`Linha ${r + 1}, coluna ${c + 1}`, roomObj?.name || ""];
       if (obj) parts.push(OBJECT_META[obj.type]?.label || obj.type);
-      if (occ) parts.push(`ocupado por ${occ.name}`);
-      else if (crosses.has(key)) parts.push("riscado");
+      if (occ) parts.push(`ocupado por ${occ.name}, toque para remover`);
+      else if (hasX) parts.push("riscado");
       btn.setAttribute("aria-label", parts.filter(Boolean).join(", "));
 
       const anchor = roomAnchors.get(roomId);
@@ -432,28 +391,47 @@ function renderBoard() {
           iconWrap.innerHTML = objectIcon(obj.type, 20);
           btn.appendChild(iconWrap);
         }
-        if (crosses.has(key)) {
+        if (hasX) {
           const xMark = document.createElement("span");
           xMark.className = "cell__cross";
           xMark.setAttribute("aria-hidden", "true");
           xMark.textContent = "X";
           btn.appendChild(xMark);
-        } else if (notes.has(key)) {
-          const nw = document.createElement("span");
-          nw.className = "cell__notes";
-          for (const cid of notes.get(key)) {
-            const cObj = currentPuzzle.characters.find((x) => x.id === cid);
-            if (!cObj) continue;
-            const nEl = document.createElement("span");
-            nEl.className = "cell__note";
-            nEl.textContent = cObj.initial;
-            nw.appendChild(nEl);
-          }
-          btn.appendChild(nw);
         }
       }
 
-      btn.addEventListener("click", () => onCellClick(r, c));
+      // Tap + long-press (for optional manual X)
+      let pressTimer = null;
+      let longPressed = false;
+      btn.addEventListener("pointerdown", (e) => {
+        if (e.button === 2) return;
+        longPressed = false;
+        pressTimer = setTimeout(() => {
+          longPressed = true;
+          toggleManualCross(r, c);
+        }, 420);
+      });
+      const cancelPress = () => {
+        if (pressTimer) {
+          clearTimeout(pressTimer);
+          pressTimer = null;
+        }
+      };
+      btn.addEventListener("pointerup", cancelPress);
+      btn.addEventListener("pointerleave", cancelPress);
+      btn.addEventListener("pointercancel", cancelPress);
+      btn.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        toggleManualCross(r, c);
+      });
+      btn.addEventListener("click", () => {
+        if (longPressed) {
+          longPressed = false;
+          return;
+        }
+        onCellClick(r, c);
+      });
+
       frag.appendChild(btn);
     }
   }
@@ -465,7 +443,11 @@ function renderBoard() {
 function renderActiveClueBar() {
   const active = currentPuzzle.characters.find((x) => x.id === activeCharId) || currentPuzzle.characters[0];
   if (!active) return;
-  el.activeClueName.textContent = active.isVictim ? `${active.initial}. ${active.name} (Vítima)` : `${active.initial}. ${active.name}`;
+  const pos = placements[active.id];
+  const suffix = pos ? ` (L${pos.r + 1} C${pos.c + 1})` : "";
+  el.activeClueName.textContent = active.isVictim
+    ? `${active.initial}. ${active.name} (Vítima)${suffix}`
+    : `${active.initial}. ${active.name}${suffix}`;
   el.activeClueText.textContent = active.clue;
 }
 
@@ -507,8 +489,7 @@ function renderSuspects() {
 
     row.addEventListener("click", () => {
       activeCharId = ch.id;
-      if (mode === "cross") setMode("place");
-      else renderAll();
+      renderAll();
     });
     frag.appendChild(row);
   }
@@ -524,8 +505,6 @@ function renderSuspects() {
 function renderStats() {
   const placedCount = Object.values(placements).filter(Boolean).length;
   el.progress.textContent = `${placedCount}/${currentPuzzle.characters.length}`;
-  el.undo.disabled = history.length === 0;
-  el.autoX.checked = Boolean(store.autoX);
 }
 
 function renderAll() {
@@ -534,24 +513,13 @@ function renderAll() {
   renderStats();
 }
 
-function setMode(nextMode) {
-  mode = nextMode;
-  document.querySelectorAll("[data-mode]").forEach((btn) => {
-    const active = btn.dataset.mode === mode;
-    btn.classList.toggle("is-active", active);
-    btn.setAttribute("aria-pressed", String(active));
-  });
-  renderAll();
-}
-
 function cycleActiveChar(delta) {
   const list = currentPuzzle.characters;
   if (!list.length) return;
   const idx = Math.max(0, list.findIndex((c) => c.id === activeCharId));
   const next = list[(idx + delta + list.length) % list.length];
   activeCharId = next.id;
-  if (mode === "cross") setMode("place");
-  else renderAll();
+  renderAll();
 }
 
 function selectDialogTab(tabId) {
@@ -697,7 +665,7 @@ function handleAccusation(chosen) {
       currentPuzzle.isDaily ? getDailyDateKey() : null
     );
     const victim = currentPuzzle.characters.find((c) => c.isVictim);
-    el.accuseFeedback.textContent = `Caso resolvido! ${chosen.name} estava no mesmo ambiente que ${victim.name}. Tempo: ${formatTime(elapsedSec)}, dicas: ${hintsUsed}. Planta concluída com perfeição.`;
+    el.accuseFeedback.textContent = `Caso resolvido! ${chosen.name} estava no mesmo ambiente que ${victim.name}. Tempo: ${formatTime(elapsedSec)}. Planta concluída com perfeição.`;
     el.accuseFeedback.className = "accuse-feedback is-ok";
     el.accuseActions.hidden = false;
     setStatus(`Resolvido: ${chosen.name} era o(a) assassino(a).`, "ok");
@@ -718,55 +686,13 @@ function resolveLastPuzzle() {
 }
 
 function wireEvents() {
-  document.querySelectorAll("[data-mode]").forEach((btn) => {
-    btn.addEventListener("click", () => setMode(btn.dataset.mode));
-  });
-
   document.getElementById("btn-prev-char").addEventListener("click", () => cycleActiveChar(-1));
   document.getElementById("btn-next-char").addEventListener("click", () => cycleActiveChar(1));
 
-  el.autoX.addEventListener("change", () => {
-    store.autoX = el.autoX.checked;
-    saveStore(store);
-  });
-
-  el.undo.addEventListener("click", () => {
-    if (history.length === 0) return;
-    restoreSnapshot(history.pop());
-    setStatus("Última ação desfeita.");
-    renderAll();
-    persistBoard();
-  });
-
-  el.hint.addEventListener("click", () => {
-    const hint = getSmartHint(currentPuzzle, placements, currentSolution);
-    hintsUsed += 1;
-    hintCellKeys.clear();
-    if (hint.charId) {
-      activeCharId = hint.charId;
-      if (hint.type === "correction" && placements[hint.charId]) {
-        const wrong = placements[hint.charId];
-        hintCellKeys.add(`${wrong.r},${wrong.c}`);
-      }
-    }
-    setStatus(hint.text, hint.type === "correction" ? "error" : "info");
-    renderAll();
-    persistBoard();
-  });
-
-  el.reset.addEventListener("click", () => {
-    if (Object.keys(placements).length === 0 && crosses.size === 0 && notes.size === 0) {
-      return;
-    }
-    pushHistory();
-    placements = {};
-    crosses = new Set();
-    notes = new Map();
-    hintCellKeys.clear();
-    solvedThisSession = false;
-    setStatus("Tabuleiro limpo. Você pode usar Desfazer se mudou de ideia.");
-    renderAll();
-    persistBoard();
+  el.toggleDossier.addEventListener("click", () => {
+    const open = el.dossierCol.classList.toggle("is-open");
+    el.toggleDossier.setAttribute("aria-expanded", String(open));
+    el.toggleDossier.textContent = open ? "Ocultar todas as pistas" : "Ver todas as pistas";
   });
 
   el.accuse.addEventListener("click", openAccuseDialog);

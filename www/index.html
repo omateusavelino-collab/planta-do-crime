@@ -101,28 +101,12 @@
 
           <p class="status-line" id="status-line" role="status" aria-live="polite"></p>
 
-          <div class="mode-row" role="group" aria-label="Modo de toque">
-            <button class="btn btn--seg is-active" type="button" data-mode="place" aria-pressed="true" id="mode-place">Posicionar</button>
-            <button class="btn btn--seg" type="button" data-mode="cross" aria-pressed="false" id="mode-cross">Riscar</button>
-            <button class="btn btn--seg" type="button" data-mode="note" aria-pressed="false" id="mode-note">Nota</button>
-          </div>
-
-          <div class="tool-row">
-            <label class="autox-toggle" for="toggle-autox">
-              <input type="checkbox" id="toggle-autox" checked>
-              <span>Auto-X</span>
-            </label>
-            <div class="tool-actions">
-              <button class="btn btn--tool" type="button" id="btn-undo" disabled>Desfazer</button>
-              <button class="btn btn--tool" type="button" id="btn-hint">Dica</button>
-              <button class="btn btn--tool" type="button" id="btn-reset">Limpar</button>
-            </div>
-          </div>
-
           <button class="btn btn--primary btn--cta" type="button" id="btn-accuse">Acusar assassino</button>
+
+          <button class="btn btn--toggle-dossier" type="button" id="btn-toggle-dossier" aria-expanded="false">Ver todas as pistas</button>
         </section>
 
-        <section class="dossier-col" aria-labelledby="dossier-heading">
+        <section class="dossier-col" id="dossier-col" aria-labelledby="dossier-heading">
           <div class="dossier-head">
             <h2 id="dossier-heading">Suspeitos e pistas.</h2>
             <span class="dossier-head__hint" id="active-char-label">Ativo: Ana</span>
@@ -190,10 +174,10 @@
     <div class="rules-body">
       <ol class="rules-list">
         <li>Cada linha e cada coluna aceitam exatamente 1 pessoa. Paredes não interrompem linhas nem colunas.</li>
-        <li>Todas as pistas são literalmente verdadeiras. Todo caso tem apenas 1 solução única.</li>
+        <li>Toque em uma casa livre para posicionar o suspeito ativo (o jogo risca a linha e a coluna automaticamente). Toque em uma pessoa no mapa para removê-la e limpar os X dela.</li>
+        <li>Segure o dedo em uma casa vazia para riscar manualmente com X se quiser marcar palpites.</li>
         <li>Pessoas podem ocupar piso livre, poltronas, camas, sofás e tapetes. Plantas, mesas, estantes, TVs e aparelhos de som bloqueiam a casa.</li>
-        <li>Junto de significa adjacência ortogonal (cima, baixo, esquerda ou direita) no mesmo cômodo. Diagonal só conta quando a pista diz diagonal.</li>
-        <li>A vítima sempre termina sozinha em um cômodo com exatamente 1 outro suspeito: esse é o(a) assassino(a).</li>
+        <li>Junto de significa adjacência ortogonal (cima, baixo, esquerda ou direita) no mesmo cômodo. A vítima sempre termina sozinha em um cômodo com o(a) assassino(a).</li>
       </ol>
       <h3>Legenda da planta</h3>
       <ul class="legend-grid" id="legend-grid"></ul>
