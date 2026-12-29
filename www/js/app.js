@@ -21,6 +21,8 @@ let currentKillerId = null;
 
 let placements = {}; // charId -> { r, c }
 let manualCrosses = new Set(); // "r,c"
+let notes = new Map(); // "r,c" -> Set(charId)
+let noteMode = false;
 let activeCharId = null;
 let hintsUsed = 0;
 let elapsedSec = 0;
@@ -45,6 +47,7 @@ const el = {
   grid: document.getElementById("board-grid"),
   activeClueName: document.getElementById("active-clue-name"),
   activeClueText: document.getElementById("active-clue-text"),
+  noteModeBtn: document.getElementById("btn-note-mode"),
   status: document.getElementById("status-line"),
   dossierCol: document.getElementById("dossier-col"),
   toggleDossier: document.getElementById("btn-toggle-dossier"),
@@ -141,9 +144,14 @@ function computeAutoCrosses() {
 
 function persistBoard() {
   if (!currentPuzzle) return;
+  const notesObj = {};
+  for (const [k, s] of notes.entries()) {
+    if (s.size > 0) notesObj[k] = [...s];
+  }
   store.boards[currentPuzzle.id] = {
     placements: JSON.parse(JSON.stringify(placements)),
     crosses: [...manualCrosses],
+    notes: notesObj,
     elapsedSec,
     hintsUsed,
   };
@@ -208,14 +216,21 @@ function loadPuzzle(puzzle, { openView = true } = {}) {
   if (saved) {
     placements = saved.placements || {};
     manualCrosses = new Set(saved.crosses || []);
+    notes = new Map();
+    for (const [k, arr] of Object.entries(saved.notes || {})) {
+      notes.set(k, new Set(arr));
+    }
     elapsedSec = saved.elapsedSec || 0;
     hintsUsed = saved.hintsUsed || 0;
   } else {
     placements = {};
     manualCrosses = new Set();
+    notes = new Map();
     elapsedSec = 0;
     hintsUsed = 0;
   }
+  noteMode = false;
+  syncNoteButton();
 
   solvedThisSession = Boolean(store.solved[puzzle.id]);
   activeCharId =
@@ -301,8 +316,31 @@ function onCellClick(r, c) {
   }
 
   const ch = currentPuzzle.characters.find((x) => x.id === activeCharId);
+
+  if (noteMode) {
+    if (!notes.has(key)) notes.set(key, new Set());
+    const cellNotes = notes.get(key);
+    if (cellNotes.has(ch.id)) {
+      cellNotes.delete(ch.id);
+      if (cellNotes.size === 0) notes.delete(key);
+      setStatus(`Nota ${ch.initial} removida de L${r + 1} C${c + 1}.`);
+    } else {
+      cellNotes.add(ch.id);
+      manualCrosses.delete(key);
+      setStatus(`Nota ${ch.initial} marcada em L${r + 1} C${c + 1}.`);
+    }
+    renderAll();
+    persistBoard();
+    return;
+  }
+
   placements[ch.id] = { r, c };
   manualCrosses.delete(key);
+  notes.delete(key);
+  for (const [nk, set] of notes.entries()) {
+    set.delete(ch.id);
+    if (set.size === 0) notes.delete(nk);
+  }
 
   const nextUnplaced = currentPuzzle.characters.find((x) => !placements[x.id]);
   if (nextUnplaced) activeCharId = nextUnplaced.id;
@@ -397,6 +435,18 @@ function renderBoard() {
           xMark.setAttribute("aria-hidden", "true");
           xMark.textContent = "X";
           btn.appendChild(xMark);
+        } else if (notes.has(key)) {
+          const nw = document.createElement("span");
+          nw.className = "cell__notes";
+          for (const cid of notes.get(key)) {
+            const cObj = currentPuzzle.characters.find((x) => x.id === cid);
+            if (!cObj) continue;
+            const nEl = document.createElement("span");
+            nEl.className = "cell__note";
+            nEl.textContent = cObj.initial;
+            nw.appendChild(nEl);
+          }
+          btn.appendChild(nw);
         }
       }
 
@@ -685,7 +735,23 @@ function resolveLastPuzzle() {
   return CAMPAIGN_CASES[0];
 }
 
+function syncNoteButton() {
+  el.noteModeBtn.classList.toggle("is-active", noteMode);
+  el.noteModeBtn.setAttribute("aria-pressed", String(noteMode));
+}
+
 function wireEvents() {
+  el.noteModeBtn.addEventListener("click", () => {
+    noteMode = !noteMode;
+    syncNoteButton();
+    const active = currentPuzzle?.characters.find((x) => x.id === activeCharId);
+    setStatus(
+      noteMode
+        ? `Modo rascunho ativo: toque onde ${active?.name || "o suspeito"} pode estar.`
+        : `Modo posicionar ativo: toque para colocar ${active?.name || "o suspeito"}.`
+    );
+  });
+
   document.getElementById("btn-prev-char").addEventListener("click", () => cycleActiveChar(-1));
   document.getElementById("btn-next-char").addEventListener("click", () => cycleActiveChar(1));
 
