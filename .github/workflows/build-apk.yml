@@ -86,9 +86,20 @@ jobs:
           path: dist/planta-do-crime.apk
           retention-days: 30
 
-      - name: Publish GitHub Release on version tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Determine release tag
+        id: release_meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            PKG_VER=$(node -p "require('./package.json').version")
+            echo "tag=v${PKG_VER}-build.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.release_meta.outputs.tag }}
+          name: "Planta do Crime ${{ steps.release_meta.outputs.tag }}"
           files: dist/planta-do-crime.apk
           generate_release_notes: true
